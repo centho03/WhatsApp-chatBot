@@ -1,0 +1,634 @@
+name: Create Issues and Project Planner from PLAN.md
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_title:
+        description: 'Title for the GitHub Project'
+        required: false
+        default: 'WhatsApp Chatbot — Project Plan'
+
+permissions:
+  issues: write
+  contents: read
+  repository-projects: write
+
+jobs:
+  create-issues-and-project:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ── 1. Labels ────────────────────────────────────────────────────────────
+      - name: Create Phase Labels
+        run: |
+          create_label() {
+            local name="$1" color="$2" description="$3"
+            if gh label create "$name" --color "$color" --description "$description" \
+                --repo "$REPO" 2>/dev/null; then
+              echo "Created label: $name"
+            else
+              echo "Label '$name' already exists — updating"
+              gh label edit "$name" --color "$color" --description "$description" \
+                --repo "$REPO"
+            fi
+          }
+
+          create_label "phase:1-core-bot"   "0075ca" "Phase 1 — Core Bot"
+          create_label "phase:2-ai-upgrade" "e4e669" "Phase 2 — AI Upgrade"
+          create_label "phase:3-improvements" "d93f0b" "Phase 3 — Improvements"
+          create_label "area:setup"         "bfd4f2" "Project setup & configuration"
+          create_label "area:meta-setup"    "bfd4f2" "Meta / WhatsApp API setup"
+          create_label "area:bot-logic"     "bfd4f2" "Core bot logic"
+          create_label "area:deployment"    "bfd4f2" "Deployment & infrastructure"
+
+      # ── 2. Create Phase-1 Issues ─────────────────────────────────────────────
+      - name: Create Phase 1 Issues
+        id: phase1
+        run: |
+          create_issue() {
+            local title="$1" body="$2" labels="$3"
+            local number
+            number=$(gh issue create \
+              --repo "$REPO" \
+              --title "$title" \
+              --body  "$body" \
+              --label "$labels" \
+              --json  number \
+              --jq    '.number')
+            echo "Created issue #$number: $title"
+            echo "$number"
+          }
+
+          # Webhook verification
+          create_issue \
+            "[Phase 1] Meta Cloud API webhook verification" \
+            "## Goal
+          Implement the \`GET /webhook\` endpoint for Meta Cloud API webhook verification.
+
+          ## Tasks
+          - [ ] Implement \`GET /webhook\` endpoint in \`src/index.ts\`
+          - [ ] Read \`hub.mode\`, \`hub.verify_token\`, and \`hub.challenge\` query params
+          - [ ] Validate token against \`WEBHOOK_VERIFY_TOKEN\` env variable
+          - [ ] Return the challenge value on success
+
+          ## Acceptance Criteria
+          - Meta dashboard can successfully verify the webhook URL
+          - Invalid tokens are rejected with a 403 response
+
+          _Part of [Phase 1 — Core Bot](../blob/main/PLAN.md#phase-1--core-bot-now)_" \
+            "phase:1-core-bot,area:bot-logic"
+
+          # Redis session management
+          create_issue \
+            "[Phase 1] Redis session management" \
+            "## Goal
+          Implement Redis-backed session management to track each user's conversation state.
+
+          ## Tasks
+          - [ ] Set up Upstash Redis instance
+          - [ ] Create \`src/services/redis.ts\` with \`getSession\` and \`setSession\` helpers
+          - [ ] Store user state (e.g. \`language\`, \`menu_step\`) keyed by WhatsApp phone number
+          - [ ] Handle connection errors gracefully
+          - [ ] Add \`REDIS_URL\` to \`.env.example\`
+
+          ## Acceptance Criteria
+          - User state persists across bot restarts
+          - Sessions expire automatically after a configurable TTL
+
+          _Part of [Phase 1 — Core Bot](../blob/main/PLAN.md#phase-1--core-bot-now)_" \
+            "phase:1-core-bot,area:bot-logic"
+
+          # Language selection flow
+          create_issue \
+            "[Phase 1] Language selection flow (English / Kinyarwanda)" \
+            "## Goal
+          Greet new users and let them choose their preferred language before entering the main menu.
+
+          ## Tasks
+          - [ ] Create \`src/flows/languageFlow.ts\`
+          - [ ] Send a welcome message with interactive buttons: 🇬🇧 English / 🇷🇼 Kinyarwanda
+          - [ ] Persist chosen language in Redis session
+          - [ ] Route user to the main menu after selection
+
+          ## Acceptance Criteria
+          - New users always see the language picker first
+          - Subsequent messages respect the saved language preference
+
+          _Part of [Phase 1 — Core Bot](../blob/main/PLAN.md#phase-1--core-bot-now)_" \
+            "phase:1-core-bot,area:bot-logic"
+
+          # Main FAQ menu
+          create_issue \
+            "[Phase 1] Main FAQ menu (interactive buttons/list)" \
+            "## Goal
+          Present the main FAQ menu using WhatsApp interactive list messages.
+
+          ## Tasks
+          - [ ] Create \`src/flows/menuFlow.ts\`
+          - [ ] Build interactive list message with FAQ options in English and Kinyarwanda
+          - [ ] Add a 💬 \"Talk to a person\" option at the bottom of the list
+          - [ ] Route selected option to the appropriate FAQ answer handler
+
+          ## Acceptance Criteria
+          - Users see the menu after choosing a language
+          - All listed FAQ options are selectable
+          - \"Talk to a person\" triggers Chatwoot escalation
+
+          _Part of [Phase 1 — Core Bot](../blob/main/PLAN.md#phase-1--core-bot-now)_" \
+            "phase:1-core-bot,area:bot-logic"
+
+          # Static FAQ answers
+          create_issue \
+            "[Phase 1] Static FAQ answers" \
+            "## Goal
+          Return pre-written answers for each FAQ topic in the user's chosen language.
+
+          ## Tasks
+          - [ ] Define FAQ answer map (topic → { en, rw } text)
+          - [ ] Send the correct answer when a FAQ option is selected
+          - [ ] Optionally show a sub-menu for broad topics
+          - [ ] Return to main menu after displaying an answer
+
+          ## Acceptance Criteria
+          - Each FAQ returns the correct, localised answer
+          - Users can return to the menu after reading an answer
+
+          _Part of [Phase 1 — Core Bot](../blob/main/PLAN.md#phase-1--core-bot-now)_" \
+            "phase:1-core-bot,area:bot-logic"
+
+          # Chatwoot handoff
+          create_issue \
+            "[Phase 1] Free-text and 'Talk to a person' → Chatwoot handoff" \
+            "## Goal
+          Escalate conversations to a human agent via Chatwoot when the user requests it or sends a free-text message.
+
+          ## Tasks
+          - [ ] Create \`src/services/chatwoot.ts\`
+          - [ ] Create a new Chatwoot conversation via the Chatwoot REST API
+          - [ ] Forward the user's message and session context to the Chatwoot inbox
+          - [ ] Notify the customer that an agent will be with them shortly
+          - [ ] Add \`CHATWOOT_API_URL\`, \`CHATWOOT_API_TOKEN\`, \`CHATWOOT_INBOX_ID\` to \`.env.example\`
+
+          ## Acceptance Criteria
+          - Typing any free-text creates a Chatwoot conversation
+          - Selecting \"Talk to a person\" creates a Chatwoot conversation
+          - Customer receives a confirmation message
+
+          _Part of [Phase 1 — Core Bot](../blob/main/PLAN.md#phase-1--core-bot-now)_" \
+            "phase:1-core-bot,area:bot-logic"
+
+          # Deployment
+          create_issue \
+            "[Phase 1] Deployment to Railway/Render" \
+            "## Goal
+          Deploy the bot to a public URL so Meta can reach the webhook.
+
+          ## Tasks
+          - [ ] Create \`railway.toml\` (or \`render.yaml\`) with build and start commands
+          - [ ] Push repo to GitHub
+          - [ ] Connect Railway/Render to the GitHub repository
+          - [ ] Set all environment variables in the platform dashboard
+          - [ ] Update Meta webhook URL to the live deployment URL
+          - [ ] Run end-to-end test on the live URL
+
+          ## Acceptance Criteria
+          - Bot is reachable at a stable public HTTPS URL
+          - All environment variables are configured in the hosting platform
+          - Meta webhook verification passes on the live URL
+
+          _Part of [Phase 1 — Core Bot](../blob/main/PLAN.md#phase-1--core-bot-now)_" \
+            "phase:1-core-bot,area:deployment"
+
+      # ── Phase-1 Setup / Meta sub-issues ──────────────────────────────────────
+      - name: Create Phase 1 Setup Issues
+        run: |
+          gh issue create \
+            --repo "$REPO" \
+            --title "[Phase 1] Project setup (Node.js + TypeScript + Express)" \
+            --body "## Goal
+          Bootstrap the project structure so the team can start developing.
+
+          ## Tasks
+          - [ ] \`git init\` and push to GitHub
+          - [ ] \`npm init\` and install core dependencies: \`express\`, \`typescript\`, \`ts-node\`, \`@types/node\`, \`@types/express\`
+          - [ ] Configure \`tsconfig.json\` (strict mode, \`outDir: dist\`, \`rootDir: src\`)
+          - [ ] Create \`src/index.ts\` — basic Express server
+          - [ ] Create \`.env\` and \`.env.example\`
+          - [ ] Add \`.gitignore\` (node_modules, dist, .env)
+          - [ ] Create folder structure: \`src/handlers\`, \`src/flows\`, \`src/services\`, \`src/types\`
+
+          ## Acceptance Criteria
+          - \`npm run dev\` starts the server without errors
+          - TypeScript compiles without errors
+
+          _Part of [Phase 1 — Core Bot](../blob/main/PLAN.md#phase-1--core-bot-now)_" \
+            --label "phase:1-core-bot,area:setup"
+
+          gh issue create \
+            --repo "$REPO" \
+            --title "[Phase 1] Meta Developer App and WhatsApp Cloud API setup" \
+            --body "## Goal
+          Create the Meta Developer App and configure WhatsApp Cloud API credentials.
+
+          ## Tasks
+          - [ ] Create a Meta Developer account at developers.facebook.com
+          - [ ] Create a new Meta App and enable the WhatsApp product
+          - [ ] Obtain Phone Number ID and Access Token from the Meta dashboard
+          - [ ] Configure the webhook URL (Ngrok during dev, Railway URL in production)
+          - [ ] Verify the webhook from the Meta dashboard
+          - [ ] Store credentials in \`.env\`
+
+          ## Acceptance Criteria
+          - Meta dashboard shows webhook status as \"Active\"
+          - Test messages from the Meta sandbox reach the local server
+
+          _Part of [Phase 1 — Core Bot](../blob/main/PLAN.md#phase-1--core-bot-now)_" \
+            --label "phase:1-core-bot,area:meta-setup"
+
+          gh issue create \
+            --repo "$REPO" \
+            --title "[Phase 1] WhatsApp outbound message service" \
+            --body "## Goal
+          Create a reusable service that sends messages via the Meta Cloud API.
+
+          ## Tasks
+          - [ ] Create \`src/services/whatsapp.ts\`
+          - [ ] Implement \`sendTextMessage(to, text)\`
+          - [ ] Implement \`sendInteractiveButtons(to, body, buttons)\`
+          - [ ] Implement \`sendInteractiveList(to, body, sections)\`
+          - [ ] Handle API errors and log them
+
+          ## Acceptance Criteria
+          - Service can send text, button, and list messages
+          - All functions are properly typed with TypeScript
+
+          _Part of [Phase 1 — Core Bot](../blob/main/PLAN.md#phase-1--core-bot-now)_" \
+            --label "phase:1-core-bot,area:bot-logic"
+
+          gh issue create \
+            --repo "$REPO" \
+            --title "[Phase 1] Incoming message handler and routing" \
+            --body "## Goal
+          Route each incoming WhatsApp message to the correct flow based on the user's current state.
+
+          ## Tasks
+          - [ ] Create \`src/handlers/messageHandler.ts\`
+          - [ ] Parse the incoming webhook payload (message type, sender, text/interactive reply)
+          - [ ] Load the user's session state from Redis
+          - [ ] Route to \`languageFlow\`, \`menuFlow\`, or \`chatwootService\` based on state
+          - [ ] Define TypeScript types in \`src/types/index.ts\`
+
+          ## Acceptance Criteria
+          - Text messages, button replies, and list replies are all handled
+          - Unknown states fall back gracefully (re-send welcome message)
+
+          _Part of [Phase 1 — Core Bot](../blob/main/PLAN.md#phase-1--core-bot-now)_" \
+            --label "phase:1-core-bot,area:bot-logic"
+
+      # ── 3. Create Phase-2 Issues ─────────────────────────────────────────────
+      - name: Create Phase 2 Issues
+        run: |
+          gh issue create \
+            --repo "$REPO" \
+            --title "[Phase 2] Integrate OpenAI or Gemini API" \
+            --body "## Goal
+          Add an AI model to handle free-text questions automatically.
+
+          ## Tasks
+          - [ ] Choose model: OpenAI GPT-4o-mini or Google Gemini
+          - [ ] Install SDK (\`openai\` or \`@google/generative-ai\`)
+          - [ ] Create \`src/services/ai.ts\` with a \`getAIResponse(messages)\` function
+          - [ ] Add API key to \`.env.example\`
+
+          ## Acceptance Criteria
+          - Service returns a text response for a given prompt
+          - API errors are caught and logged
+
+          _Part of [Phase 2 — AI Upgrade](../blob/main/PLAN.md#phase-2--ai-upgrade-later)_" \
+            --label "phase:2-ai-upgrade"
+
+          gh issue create \
+            --repo "$REPO" \
+            --title "[Phase 2] Build system prompt from business FAQs" \
+            --body "## Goal
+          Create a system prompt that gives the AI full context about the business and its FAQs.
+
+          ## Tasks
+          - [ ] Write a comprehensive system prompt describing the business
+          - [ ] Include all FAQ topics and answers in the prompt
+          - [ ] Store the prompt as a constant or config file
+          - [ ] Support English and Kinyarwanda responses
+
+          ## Acceptance Criteria
+          - AI answers FAQ-related questions accurately in both languages
+          - Prompt is easy to update without touching service code
+
+          _Part of [Phase 2 — AI Upgrade](../blob/main/PLAN.md#phase-2--ai-upgrade-later)_" \
+            --label "phase:2-ai-upgrade"
+
+          gh issue create \
+            --repo "$REPO" \
+            --title "[Phase 2] Route free-text messages to AI first" \
+            --body "## Goal
+          Replace the immediate Chatwoot escalation for free-text messages with an AI-first response.
+
+          ## Tasks
+          - [ ] Update \`messageHandler.ts\` to call the AI service for free-text input
+          - [ ] Send the AI response back to the user on WhatsApp
+          - [ ] Only escalate to Chatwoot when AI confidence is low or user requests a human
+
+          ## Acceptance Criteria
+          - AI responds to free-text questions without human involvement
+          - Users can still request a human at any time
+
+          _Part of [Phase 2 — AI Upgrade](../blob/main/PLAN.md#phase-2--ai-upgrade-later)_" \
+            --label "phase:2-ai-upgrade"
+
+          gh issue create \
+            --repo "$REPO" \
+            --title "[Phase 2] Escalate to Chatwoot when AI confidence is low" \
+            --body "## Goal
+          Implement a confidence-based escalation strategy so humans only handle complex conversations.
+
+          ## Tasks
+          - [ ] Define confidence threshold (e.g. model uncertainty signal or keyword triggers)
+          - [ ] Automatically create a Chatwoot conversation when below threshold
+          - [ ] Escalate immediately when user says \"talk to a person\" or equivalent
+
+          ## Acceptance Criteria
+          - Low-confidence responses trigger Chatwoot escalation
+          - High-confidence responses are handled fully by AI
+
+          _Part of [Phase 2 — AI Upgrade](../blob/main/PLAN.md#phase-2--ai-upgrade-later)_" \
+            --label "phase:2-ai-upgrade"
+
+          gh issue create \
+            --repo "$REPO" \
+            --title "[Phase 2] Conversation memory (context window)" \
+            --body "## Goal
+          Pass the last N messages as context to the AI so it can handle multi-turn conversations.
+
+          ## Tasks
+          - [ ] Store conversation history in Redis (or in-memory with TTL)
+          - [ ] Append each user and bot message to the history
+          - [ ] Slice to last N messages before sending to the AI API
+          - [ ] Use LangChain.js \`BufferMemory\` or a custom implementation
+
+          ## Acceptance Criteria
+          - AI correctly references earlier messages in the same conversation
+          - History is scoped per user and expires after inactivity
+
+          _Part of [Phase 2 — AI Upgrade](../blob/main/PLAN.md#phase-2--ai-upgrade-later)_" \
+            --label "phase:2-ai-upgrade"
+
+      # ── 4. Create Phase-3 Issues ─────────────────────────────────────────────
+      - name: Create Phase 3 Issues
+        run: |
+          gh issue create \
+            --repo "$REPO" \
+            --title "[Phase 3] Analytics dashboard" \
+            --body "## Goal
+          Build a dashboard to track conversation volume, FAQ hit rates, and escalation rates.
+
+          ## Tasks
+          - [ ] Define key metrics: conversation volume, FAQ hit rate, escalation rate, response time
+          - [ ] Store per-conversation events in PostgreSQL
+          - [ ] Build a simple dashboard (Next.js, Grafana, or similar)
+          - [ ] Add date-range filtering
+
+          ## Acceptance Criteria
+          - Dashboard shows key metrics in near-real-time
+          - Data persists in PostgreSQL
+
+          _Part of [Phase 3 — Improvements](../blob/main/PLAN.md#phase-3--improvements-future)_" \
+            --label "phase:3-improvements"
+
+          gh issue create \
+            --repo "$REPO" \
+            --title "[Phase 3] Admin panel to update FAQs without code changes" \
+            --body "## Goal
+          Allow non-technical admins to add and edit FAQs through a web UI.
+
+          ## Tasks
+          - [ ] Design FAQ schema (id, question_en, question_rw, answer_en, answer_rw)
+          - [ ] Store FAQs in PostgreSQL
+          - [ ] Build a protected admin CRUD interface
+          - [ ] Load FAQs dynamically in the bot instead of hardcoding them
+
+          ## Acceptance Criteria
+          - Admins can add/edit/delete FAQs without a deployment
+          - Bot picks up FAQ changes within 60 seconds
+
+          _Part of [Phase 3 — Improvements](../blob/main/PLAN.md#phase-3--improvements-future)_" \
+            --label "phase:3-improvements"
+
+          gh issue create \
+            --repo "$REPO" \
+            --title "[Phase 3] PostgreSQL for persistent conversation history" \
+            --body "## Goal
+          Replace ephemeral Redis storage with PostgreSQL for long-term conversation history.
+
+          ## Tasks
+          - [ ] Add PostgreSQL on Railway (~\$5/month)
+          - [ ] Add Prisma ORM (\`npm install prisma @prisma/client\`)
+          - [ ] Define schema: \`Conversation\`, \`Message\`, \`User\`
+          - [ ] Migrate session storage from Redis (keep Redis for hot state only)
+
+          ## Acceptance Criteria
+          - All conversations are stored in PostgreSQL
+          - History is queryable for analytics and AI context
+
+          _Part of [Phase 3 — Improvements](../blob/main/PLAN.md#phase-3--improvements-future)_" \
+            --label "phase:3-improvements"
+
+          gh issue create \
+            --repo "$REPO" \
+            --title "[Phase 3] Multi-business support" \
+            --body "## Goal
+          Allow the platform to serve multiple businesses from a single deployment.
+
+          ## Tasks
+          - [ ] Add tenant model to the database schema
+          - [ ] Scope all conversations, FAQs, and settings by tenant
+          - [ ] Support per-tenant WhatsApp credentials and Chatwoot inboxes
+          - [ ] Add tenant management UI to the admin panel
+
+          ## Acceptance Criteria
+          - Multiple businesses can run independent bots on the same deployment
+          - Data is fully isolated between tenants
+
+          _Part of [Phase 3 — Improvements](../blob/main/PLAN.md#phase-3--improvements-future)_" \
+            --label "phase:3-improvements"
+
+          gh issue create \
+            --repo "$REPO" \
+            --title "[Phase 3] Automated testing suite" \
+            --body "## Goal
+          Add unit and integration tests to catch regressions.
+
+          ## Tasks
+          - [ ] Set up Jest + ts-jest
+          - [ ] Write unit tests for message routing logic
+          - [ ] Write unit tests for language and menu flows
+          - [ ] Write integration tests for the webhook endpoint
+          - [ ] Add test coverage reporting
+
+          ## Acceptance Criteria
+          - \`npm test\` passes with ≥80% coverage on core bot logic
+          - Tests run on every pull request via GitHub Actions
+
+          _Part of [Phase 3 — Improvements](../blob/main/PLAN.md#phase-3--improvements-future)_" \
+            --label "phase:3-improvements"
+
+          gh issue create \
+            --repo "$REPO" \
+            --title "[Phase 3] CI/CD pipeline" \
+            --body "## Goal
+          Automate testing, building, and deployment on every push to main.
+
+          ## Tasks
+          - [ ] Create \`.github/workflows/ci.yml\` — lint, type-check, test on every PR
+          - [ ] Create \`.github/workflows/deploy.yml\` — deploy to Railway on push to main
+          - [ ] Add status badges to README
+
+          ## Acceptance Criteria
+          - PRs cannot be merged if CI fails
+          - Successful merges to main deploy automatically within 5 minutes
+
+          _Part of [Phase 3 — Improvements](../blob/main/PLAN.md#phase-3--improvements-future)_" \
+            --label "phase:3-improvements"
+
+      # ── 5. Create GitHub Project v2 ──────────────────────────────────────────
+      - name: Create GitHub Project v2
+        id: create_project
+        env:
+          PROJECT_TITLE: ${{ github.event.inputs.project_title }}
+        run: |
+          OWNER="${REPO%%/*}"
+
+          # Fetch owner node_id once
+          OWNER_NODE_ID=$(gh api "/users/$OWNER" --jq '.node_id')
+
+          # Create the project
+          PROJECT_ID=$(gh api graphql -f query='
+            mutation($owner: ID!, $title: String!) {
+              createProjectV2(input: { ownerId: $owner, title: $title }) {
+                projectV2 { id number }
+              }
+            }' \
+            --jq '.data.createProjectV2.projectV2.id' \
+            -F owner="$OWNER_NODE_ID" \
+            -F title="$PROJECT_TITLE")
+
+          echo "PROJECT_ID=$PROJECT_ID" >> "$GITHUB_ENV"
+          echo "project_id=$PROJECT_ID" >> "$GITHUB_OUTPUT"
+          echo "Created project: $PROJECT_ID"
+
+      - name: Add Phase field to Project
+        run: |
+          # Add a single-select "Phase" field and capture option IDs in one call
+          FIELD_RESPONSE=$(gh api graphql -f query='
+            mutation($projectId: ID!, $name: String!, $options: [ProjectV2SingleSelectFieldOptionInput!]!) {
+              createProjectV2Field(input: {
+                projectId: $projectId,
+                dataType: SINGLE_SELECT,
+                name: $name,
+                singleSelectOptions: $options
+              }) {
+                projectV2Field { ... on ProjectV2SingleSelectField { id options { id name } } }
+              }
+            }' \
+            -F projectId="$PROJECT_ID" \
+            -F name="Phase" \
+            -F options='[
+              {"name":"Phase 1 — Core Bot","color":"BLUE","description":"Get a working bot live"},
+              {"name":"Phase 2 — AI Upgrade","color":"YELLOW","description":"Add AI to handle most questions"},
+              {"name":"Phase 3 — Improvements","color":"RED","description":"Productionise and extend"}
+            ]')
+
+          PHASE_FIELD_ID=$(echo "$FIELD_RESPONSE" | jq -r '.data.createProjectV2Field.projectV2Field.id')
+          PHASE1_OPT=$(echo "$FIELD_RESPONSE" | jq -r '.data.createProjectV2Field.projectV2Field.options[] | select(.name | startswith("Phase 1")) | .id')
+          PHASE2_OPT=$(echo "$FIELD_RESPONSE" | jq -r '.data.createProjectV2Field.projectV2Field.options[] | select(.name | startswith("Phase 2")) | .id')
+          PHASE3_OPT=$(echo "$FIELD_RESPONSE" | jq -r '.data.createProjectV2Field.projectV2Field.options[] | select(.name | startswith("Phase 3")) | .id')
+
+          echo "PHASE_FIELD_ID=$PHASE_FIELD_ID" >> "$GITHUB_ENV"
+          echo "PHASE1_OPT=$PHASE1_OPT"         >> "$GITHUB_ENV"
+          echo "PHASE2_OPT=$PHASE2_OPT"         >> "$GITHUB_ENV"
+          echo "PHASE3_OPT=$PHASE3_OPT"         >> "$GITHUB_ENV"
+          echo "Created Phase field: $PHASE_FIELD_ID (opts: $PHASE1_OPT / $PHASE2_OPT / $PHASE3_OPT)"
+
+      - name: Add issues to project and set Phase field
+        run: |
+          # Fetch all open issues with their node IDs in one call
+          ISSUES=$(gh issue list --repo "$REPO" --state open --limit 100 \
+            --json number,title,labels,nodeId)
+
+          echo "$ISSUES" | jq -c '.[]' | while read -r issue; do
+            NUMBER=$(echo "$issue" | jq -r '.number')
+            LABELS=$(echo "$issue" | jq -r '[.labels[].name] | join(",")')
+            NODE_ID=$(echo "$issue" | jq -r '.nodeId')
+
+            # Add issue to project
+            ITEM_ID=$(gh api graphql -f query='
+              mutation($project: ID!, $content: ID!) {
+                addProjectV2ItemById(input: { projectId: $project, contentId: $content }) {
+                  item { id }
+                }
+              }' \
+              -F project="$PROJECT_ID" \
+              -F content="$NODE_ID" \
+              --jq '.data.addProjectV2ItemById.item.id')
+
+            echo "Added issue #$NUMBER to project as item $ITEM_ID"
+
+            # Determine Phase option using precise label matching
+            PHASE_OPTION=""
+            if echo "$LABELS" | grep -q "phase:1-"; then
+              PHASE_OPTION="$PHASE1_OPT"
+            elif echo "$LABELS" | grep -q "phase:2-"; then
+              PHASE_OPTION="$PHASE2_OPT"
+            elif echo "$LABELS" | grep -q "phase:3-"; then
+              PHASE_OPTION="$PHASE3_OPT"
+            fi
+
+            # Set the Phase field on the item
+            if [ -n "$PHASE_OPTION" ] && [ "$PHASE_OPTION" != "null" ]; then
+              gh api graphql -f query='
+                mutation($project: ID!, $item: ID!, $field: ID!, $value: String!) {
+                  updateProjectV2ItemFieldValue(input: {
+                    projectId: $project,
+                    itemId: $item,
+                    fieldId: $field,
+                    value: { singleSelectOptionId: $value }
+                  }) {
+                    projectV2Item { id }
+                  }
+                }' \
+                -F project="$PROJECT_ID" \
+                -F item="$ITEM_ID" \
+                -F field="$PHASE_FIELD_ID" \
+                -F value="$PHASE_OPTION" > /dev/null
+              echo "  → Set Phase for issue #$NUMBER"
+            fi
+          done
+
+      - name: Print summary
+        run: |
+          echo "## ✅ Issues and Project Created" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Issues" >> "$GITHUB_STEP_SUMMARY"
+          gh issue list --repo "$REPO" --state open --limit 100 \
+            --json number,title,labels \
+            --jq '.[] | "- #\(.number) \(.title) [\(.labels | map(.name) | join(", "))]"' \
+            >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Project" >> "$GITHUB_STEP_SUMMARY"
+          echo "Project ID: \`$PROJECT_ID\`" >> "$GITHUB_STEP_SUMMARY"
+          OWNER="${REPO%%/*}"
+          echo "Visit your projects at: https://github.com/orgs/$OWNER/projects or https://github.com/$REPO/projects" \
+            >> "$GITHUB_STEP_SUMMARY"
