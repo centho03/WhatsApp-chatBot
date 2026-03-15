@@ -3,6 +3,7 @@ import axios from "axios";
 const apiUrl = () => process.env.CHATWOOT_API_URL as string;
 const token = () => process.env.CHATWOOT_API_TOKEN as string;
 const inboxId = () => Number(process.env.CHATWOOT_INBOX_ID);
+const accountId = () => process.env.CHATWOOT_ACCOUNT_ID as string;
 
 const headers = () => ({
   api_access_token: token(),
@@ -16,15 +17,9 @@ export async function escalateToAgent(
   firstMessage: string
 ): Promise<void> {
   // 1. Find or create a contact in Chatwoot by phone number
-  const contactRes = await axios.post(
-    `${apiUrl()}/api/v1/profile`,
-    {},
-    { headers: headers() }
-  );
-
   // Search for existing contact
   const searchRes = await axios.get(
-    `${apiUrl()}/api/v1/accounts/1/contacts/search`,
+    `${apiUrl()}/api/v1/accounts/${accountId()}/contacts/search`,
     {
       params: { q: phone, include_contacts: true },
       headers: headers(),
@@ -38,7 +33,7 @@ export async function escalateToAgent(
   } else {
     // Create new contact
     const newContact = await axios.post(
-      `${apiUrl()}/api/v1/accounts/1/contacts`,
+      `${apiUrl()}/api/v1/accounts/${accountId()}/contacts`,
       {
         name: customerName || phone,
         phone_number: `+${phone}`,
@@ -50,7 +45,7 @@ export async function escalateToAgent(
 
   // 2. Create a new conversation assigned to the WhatsApp inbox
   const convoRes = await axios.post(
-    `${apiUrl()}/api/v1/accounts/1/conversations`,
+    `${apiUrl()}/api/v1/accounts/${accountId()}/conversations`,
     {
       contact_id: contactId,
       inbox_id: inboxId(),
@@ -63,7 +58,7 @@ export async function escalateToAgent(
 
   // 3. Post the customer's first message into the conversation
   await axios.post(
-    `${apiUrl()}/api/v1/accounts/1/conversations/${conversationId}/messages`,
+    `${apiUrl()}/api/v1/accounts/${accountId()}/conversations/${conversationId}/messages`,
     {
       content: firstMessage,
       message_type: "incoming",
