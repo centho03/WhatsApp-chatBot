@@ -3,5 +3,3 @@ builder = "nixpacks"
 
 [deploy]
 startCommand = "npm run build && npm start"
-restartPolicyType = "on-failure"
-restartPolicyMaxRetries = 3
