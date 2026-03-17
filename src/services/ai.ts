@@ -14,7 +14,7 @@ export async function askAI(
   sessionLanguage: "en" | "rw" | "unknown"
 ): Promise<AiResult> {
   const faqs = await getFaqs();
-  const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+  const model = genAI.getGenerativeModel({ model: "gemini-flash-lite-latest" });
 
   const faqContext = faqs
     .map(
