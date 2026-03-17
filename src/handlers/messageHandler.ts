@@ -16,6 +16,7 @@ export async function handleIncomingMessage(msg: IncomingMessage): Promise<void>
 
   // "menu" keyword resets back to the welcome screen at any time
   if (freeText.toLowerCase() === "menu") {
+    await setSession(phone, { state: "AWAITING_MENU", language: "unknown" });
     await sendWelcome(phone);
     return;
   }
