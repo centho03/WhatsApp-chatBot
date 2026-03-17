@@ -3,7 +3,7 @@ import { UserSession, UserState } from "../types";
 
 const redis = new Redis(process.env.REDIS_URL as string);
 
-const SESSION_TTL = 60 * 60 * 24; // 24 hours in seconds
+const SESSION_TTL = 60 * 60 * 4; // 4 hours — user gets fresh welcome after being away 4+ hours
 
 export async function getSession(phone: string): Promise<UserSession | null> {
   const data = await redis.get(`session:${phone}`);
