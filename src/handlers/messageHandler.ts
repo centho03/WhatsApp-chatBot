@@ -14,6 +14,8 @@ export async function handleIncomingMessage(msg: IncomingMessage): Promise<void>
     msg.interactive?.list_reply?.id ??
     "";
 
+  console.log(`[MSG] from=${phone} text="${freeText}" buttonId="${buttonId}"`);
+
   // ── NEW USER or "menu" keyword — always show welcome ──────────────────────
   const session = await getSession(phone);
   const isMenuReset = freeText.toLowerCase() === "menu";

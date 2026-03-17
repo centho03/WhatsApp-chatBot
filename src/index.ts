@@ -44,8 +44,8 @@ app.post("/webhook", async (req: Request, res: Response) => {
       }
       await handleIncomingMessage(msg);
     }
-  } catch (err) {
-    console.error("Error processing webhook payload:", err);
+  } catch (err: any) {
+    console.error("Error processing webhook payload:", err?.response?.data ?? err?.message ?? err);
   }
 });
 

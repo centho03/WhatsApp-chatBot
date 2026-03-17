@@ -7,18 +7,19 @@ const headers = () => ({
   "Content-Type": "application/json",
 });
 
+async function post(payload: object): Promise<void> {
+  try {
+    await axios.post(BASE_URL, payload, { headers: headers() });
+  } catch (err: any) {
+    const detail = err?.response?.data ?? err?.message;
+    console.error("WhatsApp API error:", JSON.stringify(detail));
+    throw err;
+  }
+}
+
 // Send a plain text message
 export async function sendText(to: string, text: string): Promise<void> {
-  await axios.post(
-    BASE_URL,
-    {
-      messaging_product: "whatsapp",
-      to,
-      type: "text",
-      text: { body: text },
-    },
-    { headers: headers() }
-  );
+  await post({ messaging_product: "whatsapp", to, type: "text", text: { body: text } });
 }
 
 // Send up to 3 quick-reply buttons
@@ -27,25 +28,18 @@ export async function sendButtons(
   bodyText: string,
   buttons: { id: string; title: string }[]
 ): Promise<void> {
-  await axios.post(
-    BASE_URL,
-    {
-      messaging_product: "whatsapp",
-      to,
-      type: "interactive",
-      interactive: {
-        type: "button",
-        body: { text: bodyText },
-        action: {
-          buttons: buttons.map((b) => ({
-            type: "reply",
-            reply: { id: b.id, title: b.title },
-          })),
-        },
+  await post({
+    messaging_product: "whatsapp",
+    to,
+    type: "interactive",
+    interactive: {
+      type: "button",
+      body: { text: bodyText },
+      action: {
+        buttons: buttons.map((b) => ({ type: "reply", reply: { id: b.id, title: b.title } })),
       },
     },
-    { headers: headers() }
-  );
+  });
 }
 
 // Send a list menu (up to 10 rows)
@@ -55,26 +49,17 @@ export async function sendList(
   buttonLabel: string,
   rows: { id: string; title: string; description?: string }[]
 ): Promise<void> {
-  await axios.post(
-    BASE_URL,
-    {
-      messaging_product: "whatsapp",
-      to,
-      type: "interactive",
-      interactive: {
-        type: "list",
-        body: { text: bodyText },
-        action: {
-          button: buttonLabel,
-          sections: [
-            {
-              title: "Options",
-              rows,
-            },
-          ],
-        },
+  await post({
+    messaging_product: "whatsapp",
+    to,
+    type: "interactive",
+    interactive: {
+      type: "list",
+      body: { text: bodyText },
+      action: {
+        button: buttonLabel,
+        sections: [{ title: "Options", rows }],
       },
     },
-    { headers: headers() }
-  );
+  });
 }
