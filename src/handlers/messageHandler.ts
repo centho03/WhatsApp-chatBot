@@ -84,21 +84,24 @@ export async function handleIncomingMessage(msg: IncomingMessage): Promise<void>
               ? "Ntibishoboka ko mba ikibazo cyawe nkijawuye neza. Itsinda ryacu rizakuvugana nawe vuba. ✅\n\nSubiza *menu* gusubira ku matsinda."
               : "I don't have enough information to answer that well. Our team will be in touch shortly. ✅\n\nReply *menu* to return to the main topics."
           );
-        } else {
-          await sendText(phone, result.answer);
-          // Show menu again after AI answer so they can ask another question
-          await sendMainMenu(phone, result.detectedLanguage);
+          return;
         }
+        // AI answered — send reply
+        await sendText(phone, result.answer);
       } catch (err) {
+        // Only escalate on genuine AI failures, not on sendMainMenu errors
         console.error("AI service error:", err);
-        // Fallback to human on AI failure — never leave the customer hanging
         await escalateToAgent(phone, phone, freeText);
         await updateState(phone, "ESCALATED");
         await sendText(
           phone,
           "Our team will be in touch shortly. ✅\n\nReply *menu* to return to the main topics."
         );
+        return;
       }
+      // Show menu after AI answer — outside try/catch so a sendList failure
+      // doesn't trigger a false escalation to the human agent
+      await sendMainMenu(phone, session.language === "unknown" ? "en" : session.language);
     }
   }
 }

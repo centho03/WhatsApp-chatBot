@@ -5,25 +5,26 @@ type Language = "en" | "rw" | "unknown";
 // ── Shared menu rows (bilingual labels) ──────────────────────────────────────
 // Used both in the welcome message and after every AI answer
 export const MENU_BUTTON_LABEL = "Topics / Ibisangwa";
+// WhatsApp list row titles have a strict 24-character limit.
 export const MENU_ROWS = [
   {
     id: "FAQ_SERVICES",
-    title: "📋 Our Services / Serivisi Zacu",
-    description: "What we offer",
+    title: "📋 Services / Serivisi",    // 22 chars
+    description: "What we offer / Ibikorwa byacu",
   },
   {
     id: "FAQ_PRICING",
-    title: "💰 Pricing / Ibiciro",
-    description: "Cost of our services",
+    title: "💰 Pricing / Ibiciro",        // 20 chars
+    description: "Cost of services / Ibiciro",
   },
   {
     id: "FAQ_LOCATION",
-    title: "📍 Location / Aho Tuherereye",
-    description: "Where to find us",
+    title: "📍 Location / Aho",           // 17 chars
+    description: "Where to find us / Aho tuherereye",
   },
   {
     id: "FAQ_CONTACT",
-    title: "📞 Talk to Team / Vugana n'Itsinda",
+    title: "📞 Talk to Us / Vugana",      // 22 chars
     description: "Speak with a specialist",
   },
 ];
