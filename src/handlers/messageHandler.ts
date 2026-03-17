@@ -88,9 +88,25 @@ export async function handleIncomingMessage(msg: IncomingMessage): Promise<void>
         }
         // AI answered — send reply
         await sendText(phone, result.answer);
-      } catch (err) {
-        // Only escalate on genuine AI failures, not on sendMainMenu errors
-        console.error("AI service error:", err);
+      } catch (err: any) {
+        console.error("AI service error:", err?.message ?? err);
+        // If AI quota is exhausted or temporarily unavailable, fall back to
+        // showing the menu rather than escalating the user to a human agent.
+        const isQuotaError =
+          err?.status === 429 ||
+          err?.message?.includes("429") ||
+          err?.message?.includes("quota") ||
+          err?.message?.includes("RESOURCE_EXHAUSTED");
+        if (isQuotaError) {
+          await sendText(
+            phone,
+            session.language === "rw"
+              ? "Hafi y'ikibazo cya tekinike gito. Hitamo insangwa mu menu hasi. 👇"
+              : "I'm having a little trouble right now. Please choose a topic from the menu below. 👇"
+          );
+          await sendMainMenu(phone, session.language === "unknown" ? "en" : session.language);
+          return;
+        }
         await escalateToAgent(phone, phone, freeText);
         await updateState(phone, "ESCALATED");
         await sendText(
