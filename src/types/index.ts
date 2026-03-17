@@ -48,12 +48,11 @@ export interface MessageStatus {
 }
 
 // All possible states a user can be in during a conversation
-export type UserState =
-  | "AWAITING_LANGUAGE"
-  | "AWAITING_MENU"
-  | "ESCALATED";
+export type UserState = "AWAITING_MENU" | "ESCALATED";
 
 export interface UserSession {
   state: UserState;
-  language: "en" | "rw";
+  // "unknown" until the customer types their first free-text message;
+  // AI detects it automatically and updates the session
+  language: "en" | "rw" | "unknown";
 }

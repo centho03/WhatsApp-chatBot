@@ -1,36 +1,16 @@
-import { sendButtons, sendText } from "../services/whatsapp";
+import { sendList } from "../services/whatsapp";
 import { setSession } from "../services/redis";
+import { MENU_ROWS, MENU_BUTTON_LABEL } from "./menuFlow";
 
-// Step 1: Greet the user and ask them to pick a language
-export async function sendLanguagePrompt(phone: string): Promise<void> {
-  await sendButtons(
+// Sends the welcome message + topic menu to a new (or reset) user.
+// No language selection step — AI detects the language from the first typed message.
+export async function sendWelcome(phone: string): Promise<void> {
+  await sendList(
     phone,
-    "👋 Welcome! / Murakaza neza!\n\nPlease choose your language:\nHitamo ururimi rwanyu:",
-    [
-      { id: "LANG_EN", title: "🇬🇧 English" },
-      { id: "LANG_RW", title: "🇷🇼 Kinyarwanda" },
-    ]
+    "⛏️ Welcome to Responsible Mining Solutions!\nMurakaza neza muri Responsible Mining Solutions!\n\nHow can we help you today?\nTwabafasha iki uyu munsi?\n\n💬 Type your question, or choose a topic below 👇",
+    MENU_BUTTON_LABEL,
+    MENU_ROWS
   );
 
-  // Save state: waiting for them to pick a language
-  await setSession(phone, { state: "AWAITING_LANGUAGE", language: "en" });
-}
-
-// Step 2: User picked a language — save it and move them to the main menu
-export async function handleLanguageSelection(
-  phone: string,
-  buttonId: string,
-  sendMenu: (phone: string, language: "en" | "rw") => Promise<void>
-): Promise<void> {
-  const language: "en" | "rw" = buttonId === "LANG_RW" ? "rw" : "en";
-
-  await setSession(phone, { state: "AWAITING_MENU", language });
-
-  if (language === "rw") {
-    await sendText(phone, "Wahisemo Kinyarwanda. ✅");
-  } else {
-    await sendText(phone, "You selected English. ✅");
-  }
-
-  await sendMenu(phone, language);
+  await setSession(phone, { state: "AWAITING_MENU", language: "unknown" });
 }
