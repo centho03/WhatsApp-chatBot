@@ -2,15 +2,17 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Google Drive knowledge base service
 //
-// Reads all PDF, Word (.docx), and Excel (.xlsx) files from a shared Google
-// Drive folder, extracts their text, and returns it as one combined string
-// that Gemini uses as context when answering customer questions.
+// Downloads all files from a shared Drive folder:
+//   - Word (.docx)  → text extracted with mammoth
+//   - Excel (.xlsx) → text extracted with xlsx
+//   - PDF           → kept as raw base64 (Gemini reads PDFs natively)
+//   - Plain text    → decoded directly
 //
 // Requires two environment variables:
-//   GOOGLE_DRIVE_FOLDER_ID   – the folder ID from the Drive share link
-//   GOOGLE_SERVICE_ACCOUNT_JSON – the full service account JSON (as a string)
+//   GOOGLE_DRIVE_FOLDER_ID       – folder ID from the Drive share link
+//   GOOGLE_SERVICE_ACCOUNT_JSON  – full service account JSON as one line
 //
-// Setup: share the Drive folder with the service account email as "Viewer".
+// Share the Drive folder with the service account email as "Viewer".
 // ─────────────────────────────────────────────────────────────────────────────
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
     if (k2 === undefined) k2 = k;
@@ -51,104 +53,99 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getKnowledgeBase = getKnowledgeBase;
 const googleapis_1 = require("googleapis");
-// pdf-parse uses CommonJS default export; import it this way to keep TypeScript happy
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const pdfParse = require("pdf-parse");
 const mammoth_1 = __importDefault(require("mammoth"));
 const XLSX = __importStar(require("xlsx"));
-let cachedContent = null;
+let cache = null;
 let cacheExpiry = 0;
-const CACHE_TTL = 30 * 60 * 1000; // refresh every 30 minutes
+const CACHE_TTL = 30 * 60 * 1000; // 30 minutes
 function getAuth() {
-    const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
-    const credentials = JSON.parse(raw);
+    const credentials = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
     return new googleapis_1.google.auth.GoogleAuth({
         credentials,
         scopes: ["https://www.googleapis.com/auth/drive.readonly"],
     });
 }
-async function listFiles(
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-drive, folderId) {
+async function listFiles(drive, folderId) {
     const res = await drive.files.list({
         q: `'${folderId}' in parents and trashed = false`,
         fields: "files(id, name, mimeType)",
         pageSize: 100,
     });
-    return res.data.files ?? [];
+    return (res.data.files ?? []);
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function downloadBuffer(drive, fileId) {
     const res = await drive.files.get({ fileId, alt: "media" }, { responseType: "arraybuffer" });
     return Buffer.from(res.data);
 }
-async function extractText(buffer, mimeType, name) {
-    // PDF
-    if (mimeType === "application/pdf") {
-        const data = await pdfParse(buffer);
-        return `[Document: ${name}]\n${data.text.trim()}`;
-    }
-    // Word (.docx)
-    if (mimeType ===
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
-        const result = await mammoth_1.default.extractRawText({ buffer });
-        return `[Document: ${name}]\n${result.value.trim()}`;
-    }
-    // Excel (.xlsx / .xls)
-    if (mimeType ===
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
-        mimeType === "application/vnd.ms-excel") {
-        const wb = XLSX.read(buffer);
-        const parts = [`[Document: ${name}]`];
-        for (const sheetName of wb.SheetNames) {
-            const ws = wb.Sheets[sheetName];
-            parts.push(`Sheet "${sheetName}":\n${XLSX.utils.sheet_to_csv(ws)}`);
-        }
-        return parts.join("\n");
-    }
-    // Plain text files
-    if (mimeType === "text/plain") {
-        return `[Document: ${name}]\n${buffer.toString("utf-8").trim()}`;
-    }
-    // Unsupported type — skip
-    console.log(`[Drive] Skipping unsupported file type: ${name} (${mimeType})`);
-    return "";
-}
 async function getKnowledgeBase() {
-    // Return cached content if still fresh
-    if (cachedContent !== null && Date.now() < cacheExpiry) {
-        return cachedContent;
-    }
+    if (cache !== null && Date.now() < cacheExpiry)
+        return cache;
     const folderId = process.env.GOOGLE_DRIVE_FOLDER_ID;
     const serviceAccountJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
     if (!folderId || !serviceAccountJson) {
-        // Drive not configured — AI will answer without specific company docs
-        return "";
+        return { textContent: "", pdfParts: [] };
     }
     try {
         const auth = getAuth();
         const drive = googleapis_1.google.drive({ version: "v3", auth });
         const files = await listFiles(drive, folderId);
-        console.log(`[Drive] Found ${files.length} file(s) in folder`);
-        const parts = [];
+        console.log(`[Drive] Found ${files.length} file(s)`);
+        const textParts = [];
+        const pdfParts = [];
         for (const file of files) {
             try {
                 const buffer = await downloadBuffer(drive, file.id);
-                const text = await extractText(buffer, file.mimeType, file.name);
-                if (text)
-                    parts.push(text);
+                // PDF — let Gemini read it natively as base64
+                if (file.mimeType === "application/pdf") {
+                    pdfParts.push({ name: file.name, base64: buffer.toString("base64") });
+                    console.log(`[Drive] Loaded PDF: ${file.name}`);
+                    continue;
+                }
+                // Word (.docx)
+                if (file.mimeType ===
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
+                    const result = await mammoth_1.default.extractRawText({ buffer });
+                    textParts.push(`[Document: ${file.name}]\n${result.value.trim()}`);
+                    console.log(`[Drive] Loaded Word doc: ${file.name}`);
+                    continue;
+                }
+                // Excel (.xlsx / .xls)
+                if (file.mimeType ===
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+                    file.mimeType === "application/vnd.ms-excel") {
+                    const wb = XLSX.read(buffer);
+                    const parts = [`[Document: ${file.name}]`];
+                    for (const sheetName of wb.SheetNames) {
+                        parts.push(`Sheet "${sheetName}":\n${XLSX.utils.sheet_to_csv(wb.Sheets[sheetName])}`);
+                    }
+                    textParts.push(parts.join("\n"));
+                    console.log(`[Drive] Loaded Excel: ${file.name}`);
+                    continue;
+                }
+                // Plain text
+                if (file.mimeType === "text/plain") {
+                    textParts.push(`[Document: ${file.name}]\n${buffer.toString("utf-8").trim()}`);
+                    console.log(`[Drive] Loaded text file: ${file.name}`);
+                    continue;
+                }
+                console.log(`[Drive] Skipping unsupported type: ${file.name} (${file.mimeType})`);
             }
             catch (err) {
-                console.warn(`[Drive] Could not parse "${file.name}": ${err?.message ?? err}`);
+                console.warn(`[Drive] Could not load "${file.name}": ${err?.message ?? err}`);
             }
         }
-        cachedContent = parts.join("\n\n---\n\n");
+        cache = {
+            textContent: textParts.join("\n\n---\n\n"),
+            pdfParts,
+        };
         cacheExpiry = Date.now() + CACHE_TTL;
-        console.log(`[Drive] Knowledge base loaded: ${files.length} files, ${cachedContent.length} chars`);
-        return cachedContent;
+        console.log(`[Drive] Knowledge base ready — ${textParts.length} text doc(s), ${pdfParts.length} PDF(s)`);
+        return cache;
     }
     catch (err) {
         console.error("[Drive] Failed to load knowledge base:", err?.message ?? err);
-        return "";
+        return { textContent: "", pdfParts: [] };
     }
 }
