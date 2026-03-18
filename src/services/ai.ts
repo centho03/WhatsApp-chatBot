@@ -1,5 +1,5 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { getFaqs } from "./sheets";
+import { getKnowledgeBase } from "./drive";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY as string);
 
@@ -13,18 +13,13 @@ export async function askAI(
   customerMessage: string,
   sessionLanguage: "en" | "rw" | "unknown"
 ): Promise<AiResult> {
-  const faqs = await getFaqs();
+  const knowledgeBase = await getKnowledgeBase();
   const model = genAI.getGenerativeModel({ model: "gemini-flash-lite-latest" });
 
-  const faqContext = faqs
-    .map(
-      (f, i) =>
-        `FAQ ${i + 1}:\n` +
-        `EN Q: ${f.question_en}\nEN A: ${f.answer_en}\n` +
-        `RW Q: ${f.question_rw}\nRW A: ${f.answer_rw}\n` +
-        `Keywords: ${f.keywords}`
-    )
-    .join("\n\n");
+  const contextSection = knowledgeBase
+    ? `COMPANY DOCUMENTS (use these to answer questions):
+${knowledgeBase}`
+    : `No company documents are loaded yet. Answer based on general knowledge about mining consultancy, or escalate if unsure.`;
 
   const prompt = `You are a professional customer service assistant for Responsible Mining Solutions, a mining consultancy company based in Rwanda.
 
@@ -33,17 +28,17 @@ LANGUAGE INSTRUCTIONS:
 - Always respond in the SAME language the customer used
 - If the language is unclear, default to English
 
-FAQ DATABASE:
-${faqContext}
+${contextSection}
 
 CUSTOMER MESSAGE: "${customerMessage}"
 
 INSTRUCTIONS:
-1. If the FAQ database contains a relevant answer, respond helpfully and concisely (under 150 words)
-2. If the question is not covered in the FAQ — or you are not confident — respond with exactly the single word: ESCALATE
-3. Never make up information that is not in the FAQ database
-4. Be professional, warm, and friendly
-5. On a new line at the very end of your response, add exactly this JSON (no extra text): {"lang":"en"} or {"lang":"rw"}
+1. Search through the company documents above to find a relevant answer
+2. If you find relevant information, respond helpfully and concisely (under 200 words)
+3. If the question is not covered in the documents — or you are not confident — respond with exactly the single word: ESCALATE
+4. Never make up information that is not in the documents
+5. Be professional, warm, and friendly
+6. On a new line at the very end of your response, add exactly this JSON (no extra text): {"lang":"en"} or {"lang":"rw"}
 
 YOUR RESPONSE:`;
 
