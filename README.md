@@ -78,6 +78,7 @@ New customer request. Contact them at {{1}} about: {{2}}. Please reply soon.
 ```bash
 npm run dev         # server with reload
 npm test            # set REDIS_TEST_URL to include real Redis
+npm run eval        # asks the live model real questions and checks the answers
 npm run typecheck
 npm run build
 ```

@@ -32,7 +32,8 @@ export interface Channel {
 }
 
 export interface AssistantReply {
-  action: "answer" | "handoff";
+  /** "handoff": the assistant does not know. "person": the customer asked for someone. */
+  action: "answer" | "handoff" | "person";
   language: Language;
   text: string;
 }

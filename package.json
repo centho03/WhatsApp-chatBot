@@ -8,7 +8,8 @@
     "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --packages=external --sourcemap --outdir=dist",
     "start": "node --enable-source-maps dist/index.js",
     "typecheck": "tsc",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval": "tsx --env-file-if-exists=.env scripts/eval.ts"
   },
   "repository": {
     "type": "git",

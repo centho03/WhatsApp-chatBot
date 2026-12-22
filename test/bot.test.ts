@@ -84,6 +84,14 @@ describe("handoff", () => {
     expect(t.sent.at(-1)).toBe(say("handoffUnknown", "en"));
   });
 
+  it("confirms plainly when the customer types that they want a person", async () => {
+    const t = setup();
+    t.assistant.reply.mockResolvedValueOnce({ action: "person", language: "en", text: "" });
+    await t.text("Can I talk to someone?");
+    expect(t.agents.notify).toHaveBeenCalledTimes(1);
+    expect(t.sent.at(-1)).toBe(say("handoff", "en"));
+  });
+
   it("includes the last question when the customer asks for a person", async () => {
     const t = setup();
     await t.text("How much is an audit?");

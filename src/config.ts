@@ -24,6 +24,7 @@ const schema = z
 
     GEMINI_API_KEY: required,
     GEMINI_MODEL: z.string().default("gemini-3.5-flash-lite"),
+    GEMINI_FALLBACK_MODEL: z.string().default("gemini-3.1-flash-lite"),
 
     GOOGLE_DRIVE_FOLDER_ID: optional,
     GOOGLE_SERVICE_ACCOUNT_JSON: optional,

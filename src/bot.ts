@@ -112,8 +112,9 @@ export class Bot {
 
     session.language = result.language;
     let reply = result.text;
-    if (result.action === "handoff") {
-      reply = await this.handOff(user, session, question, "handoffUnknown");
+    if (result.action !== "answer") {
+      const confirmation = result.action === "person" ? "handoff" : "handoffUnknown";
+      reply = await this.handOff(user, session, question, confirmation);
     } else {
       await channel.sendText(user, reply);
     }

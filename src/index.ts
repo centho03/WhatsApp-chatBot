@@ -43,7 +43,7 @@ function main(): void {
       : undefined,
   });
 
-  const assistant = new GeminiAssistant(config.GEMINI_API_KEY, config.GEMINI_MODEL, knowledge);
+  const assistant = new GeminiAssistant(config.GEMINI_API_KEY, [config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL], knowledge);
   const bot = new Bot({ channel: whatsapp, assistant, agents, store, log });
   const queue = new KeyedQueue((err) => log.error({ err }, "message handling failed"));
 

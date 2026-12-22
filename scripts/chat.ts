@@ -27,7 +27,7 @@ const channel: Channel = {
 const knowledge = new KnowledgeCache(new FolderSource("knowledge"), log);
 const bot = new Bot({
   channel,
-  assistant: new GeminiAssistant(apiKey, process.env.GEMINI_MODEL || "gemini-3.5-flash-lite", knowledge),
+  assistant: new GeminiAssistant(apiKey, [process.env.GEMINI_MODEL || "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"], knowledge),
   agents: { notify: async (_customer, message) => console.log(`\n🔔 [agent alert] ${message}`) },
   store: new MemoryStore(),
   log,
