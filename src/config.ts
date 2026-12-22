@@ -6,7 +6,7 @@ const phone = z.string().trim().regex(/^\d{8,15}$/, "digits only, with country c
 
 const schema = z
   .object({
-    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
     PORT: z.coerce.number().int().positive().default(3000),
     LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 
@@ -30,11 +30,11 @@ const schema = z
     GOOGLE_SERVICE_ACCOUNT_JSON: optional,
   })
   .superRefine((env, ctx) => {
-    if (env.NODE_ENV === "production" && !env.WHATSAPP_APP_SECRET) {
+    if (env.NODE_ENV !== "development" && !env.WHATSAPP_APP_SECRET) {
       ctx.addIssue({
         code: "custom",
         path: ["WHATSAPP_APP_SECRET"],
-        message: "required in production to verify webhook signatures",
+        message: "required to verify webhook signatures (optional only with NODE_ENV=development)",
       });
     }
     if (Boolean(env.GOOGLE_DRIVE_FOLDER_ID) !== Boolean(env.GOOGLE_SERVICE_ACCOUNT_JSON)) {

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { rateLimit } from "express-rate-limit";
 import express, { type ErrorRequestHandler, type Express } from "express";
 import { z } from "zod";
 import { Bot } from "../bot";
@@ -10,6 +11,7 @@ import type { DailyLimits, LimitReached } from "./limits";
 
 const SESSION_IDLE_MS = 60 * 60_000;
 const MAX_SESSIONS = 1_000;
+const MAX_REQUESTS_PER_MINUTE = 60;
 
 /** What the page shows, in the order it happened. */
 type DemoEvent =
@@ -110,6 +112,7 @@ export function createDemoApp(deps: DemoDeps): Express {
     res.set({
       "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
       "Referrer-Policy": "strict-origin-when-cross-origin",
+      "Strict-Transport-Security": "max-age=31536000",
       "X-Content-Type-Options": "nosniff",
     });
     next();
@@ -119,6 +122,8 @@ export function createDemoApp(deps: DemoDeps): Express {
   app.get(["/health", "/ready"], (_req, res) => {
     res.json({ status: "ok" });
   });
+
+  app.use("/api", rateLimit({ windowMs: 60_000, limit: MAX_REQUESTS_PER_MINUTE, standardHeaders: true, legacyHeaders: false }));
 
   app.get("/api/info", async (req, res) => {
     const documents = await deps.documents();

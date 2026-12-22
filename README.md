@@ -64,6 +64,17 @@ flowchart LR
 - The queue is in memory. If the process crashes, messages being handled at that moment are lost, and running several instances would need a shared queue such as BullMQ.
 - Voice notes and images get a polite "text only" reply.
 
+## Security
+
+- **Webhooks** must carry a valid Meta signature. The server refuses to start without the app secret unless `NODE_ENV=development`.
+- **The model has no tools.** It can only return a reply or ask for a handoff, so a manipulated prompt cannot reach files, other customers or any system.
+- **Google Drive** is read with a read-only service account that sees only the folder shared with it. The web demo never connects to Drive or WhatsApp.
+- **Logs** leave out message text, full phone numbers, and the request details that HTTP errors carry.
+- **Secrets** are read only from the environment. `.env` is ignored by Git and by Docker.
+- `npm run eval` includes attempts to change the bot's rules and extract its instructions.
+
+**Treat everything in the knowledge folder as public.** The bot exists to repeat it to anyone who asks, so never put customer data, contracts, passwords or internal prices there.
+
 ## Deploying
 
 1. Create a Meta app with the WhatsApp product, and a Redis database.

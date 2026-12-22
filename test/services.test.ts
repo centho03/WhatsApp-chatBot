@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/config";
+import { safeError } from "../src/logger";
 import { firstAvailable, parseReply, systemPrompt } from "../src/services/gemini";
 import { WhatsAppAgentNotifier, WhatsAppClient } from "../src/services/whatsapp";
 
@@ -101,16 +102,26 @@ describe("firstAvailable", () => {
   });
 });
 
+it("never logs credentials attached to an error", () => {
+  const request = { headers: { Authorization: "Bearer TOKEN" } };
+  const err = Object.assign(new Error("Drive failed"), { status: 403, config: request, response: { config: request } });
+  const logged = JSON.stringify(safeError(err));
+  expect(logged).toContain("Drive failed");
+  expect(logged).toContain("403");
+  expect(logged).not.toContain("TOKEN");
+});
+
 describe("config", () => {
   const env = {
     WHATSAPP_TOKEN: "t", WHATSAPP_PHONE_NUMBER_ID: "1", WEBHOOK_VERIFY_TOKEN: "v",
     AGENT_WHATSAPP_NUMBER: "250780000000", REDIS_URL: "redis://x", GEMINI_API_KEY: "g",
   };
   it("applies defaults and ignores blank values", () => {
-    expect(loadConfig({ ...env, PORT: "", AGENT_TEMPLATE_NAME: "" })).toMatchObject({ PORT: 3000 });
+    expect(loadConfig({ ...env, NODE_ENV: "development", PORT: "", AGENT_TEMPLATE_NAME: "" })).toMatchObject({ PORT: 3000 });
   });
-  it("refuses production without an app secret", () => {
+  it("refuses to start without an app secret unless explicitly in development", () => {
     expect(() => loadConfig({ ...env, NODE_ENV: "production" })).toThrow("WHATSAPP_APP_SECRET");
+    expect(() => loadConfig(env)).toThrow("WHATSAPP_APP_SECRET");
   });
   it("lists every problem at once", () => {
     expect(() => loadConfig({})).toThrow(/WHATSAPP_TOKEN[\s\S]*GEMINI_API_KEY/);

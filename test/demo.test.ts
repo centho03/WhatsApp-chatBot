@@ -108,3 +108,11 @@ it("serves the page with a strict policy, and only document text", async () => {
   const info = await request(app).get("/api/info").expect(200);
   expect(info.body.documents).toEqual([{ name: "a.md", text: "Open at 8" }]);
 });
+
+it("limits rapid requests per visitor", async () => {
+  const { app } = setup();
+  const hit = (ip: string) => request(app).get("/api/info").set("X-Forwarded-For", ip);
+  for (let i = 0; i < 60; i++) await hit("9.9.9.9").expect(200);
+  await hit("9.9.9.9").expect(429);
+  await hit("8.8.8.8").expect(200);
+});
