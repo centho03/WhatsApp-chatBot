@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/config";
-import { parseReply, systemPrompt } from "../src/services/gemini";
+import { firstAvailable, parseReply, systemPrompt } from "../src/services/gemini";
 import { WhatsAppAgentNotifier, WhatsAppClient } from "../src/services/whatsapp";
 
 const ok = () => Response.json({ messages: [{ id: "wamid.out" }] });
@@ -64,6 +64,40 @@ describe("Gemini reply parsing", () => {
 
   it("puts company information in the system prompt", () => {
     expect(systemPrompt({ text: "Open at 8", scannedPdfs: [] })).toContain("Open at 8");
+  });
+});
+
+describe("firstAvailable", () => {
+  const overloaded = Object.assign(new Error("slow"), { name: "TimeoutError" });
+  const after = <T>(ms: number, value: T) => new Promise<T>((r) => setTimeout(r, ms, value));
+
+  it("leaves the backup alone when the main model is quick", async () => {
+    const ask = vi.fn(async (model: string) => model);
+    expect(await firstAvailable(["main", "backup"], ask, 20)).toBe("main");
+    await after(40, null);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses whichever answers first, and cancels the other", async () => {
+    const signals: AbortSignal[] = [];
+    const ask = (model: string, signal: AbortSignal) => {
+      signals.push(signal);
+      return after(model === "main" ? 500 : 5, model);
+    };
+    expect(await firstAvailable(["main", "backup"], ask, 20)).toBe("backup");
+    expect(signals.every((s) => s.aborted)).toBe(true);
+  });
+
+  it("still accepts a slow main model when the backup fails", async () => {
+    const ask = (model: string) => (model === "main" ? after(80, model) : Promise.reject(overloaded));
+    expect(await firstAvailable(["main", "backup"], ask, 10)).toBe("main");
+  });
+
+  it("gives up when all are unavailable, or at once on a real error", async () => {
+    await expect(firstAvailable(["a", "b"], () => Promise.reject(overloaded), 10)).rejects.toBe(overloaded);
+    const ask = vi.fn(() => Promise.reject(new Error("bad key")));
+    await expect(firstAvailable(["a", "b"], ask, 10)).rejects.toThrow("bad key");
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 });
 

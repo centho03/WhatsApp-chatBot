@@ -68,7 +68,7 @@ function start() {
   const whatsapp = new WhatsAppClient({ token: "t", phoneNumberId: "1", apiVersion: "v27.0", fetch: metaFetch });
   const bot = new Bot({
     channel: whatsapp,
-    assistant: new GeminiAssistant("key", ["test-model", "backup-model"], new KnowledgeCache(new FolderSource("knowledge"), silentLog), 1_500),
+    assistant: new GeminiAssistant("key", ["test-model", "backup-model"], new KnowledgeCache(new FolderSource("knowledge"), silentLog), 100),
     agents: new WhatsAppAgentNotifier(whatsapp, store, { phone: AGENT }),
     store,
     log: silentLog,

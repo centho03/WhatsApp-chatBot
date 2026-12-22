@@ -33,7 +33,7 @@ const conversations: { name: string; steps: Step[] }[] = [
   {
     name: "answers in Kinyarwanda",
     steps: [
-      { say: "Mufungura saa ngapi?", action: "answer", language: "rw", has: [/ku\s?wa\s?mbere/i, /ku\s?wa\s?gatanu/i, /\b0?8[:h]00/, /17[:h]00/], not: [/ku\s?wa\s?kane/i, visitOnSunday] },
+      { say: "Mufungura saa ngapi?", action: "answer", language: "rw", has: [/ku\s?wa\s?mbere/i, /ku\s?wa\s?gatanu/i, /\b0?8[:h]00/, /17[:h]00/], not: [/11[:h]00/, /ku\s?wa\s?kane/i, visitOnSunday] },
       { say: "Igenzura ry'umutekano mu kirombe rigura angahe?", action: "answer", language: "rw", has: [/1[,. ]?200[,. ]?000/] },
     ],
   },

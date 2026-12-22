@@ -4,7 +4,9 @@ import { business } from "../business";
 import type { Knowledge } from "../knowledge/types";
 import type { Assistant, AssistantReply, Turn } from "../types";
 
-const TIMEOUT_MS = 15_000;
+const TIMEOUT_MS = 20_000;
+/** Most replies take about a second, so by now the model is probably overloaded. */
+const BACKUP_AFTER_MS = 3_000;
 
 const replySchema = z.object({
   action: z
@@ -22,7 +24,8 @@ Rules:
 - Reply in the language of the customer's latest message: English or Kinyarwanda.
 - Use only the company information below. Never invent prices, dates, services or commitments.
 - If the information does not cover the question, choose "handoff". If the customer asks to talk to someone, choose "person".
-- Kinyarwanda weekdays: Monday = kuwa mbere, Tuesday = kuwa kabiri, Wednesday = kuwa gatatu, Thursday = kuwa kane, Friday = kuwa gatanu, Saturday = kuwa gatandatu, Sunday = ku cyumweru. Saturday is never "ku cyumweru". Write times with digits, such as 8:00.
+- Kinyarwanda weekdays: Monday = kuwa mbere, Tuesday = kuwa kabiri, Wednesday = kuwa gatatu, Thursday = kuwa kane, Friday = kuwa gatanu, Saturday = kuwa gatandatu, Sunday = ku cyumweru. Saturday is never "ku cyumweru".
+- Copy times exactly as written in the company information, in 24-hour digits, in every language. Never convert them to the traditional Kinyarwanda clock, where 17:00 is called "saa kumi n'imwe" (eleven): write 17:00, never 11:00.
 - Preferred Kinyarwanda terms: ${terms.join(", ")}. Do not adapt English words, such as "sitesi" for site.
 - Greetings, thanks and small talk do not need a handoff. Answer them briefly.
 - Be warm, clear and concise: under 120 words. For emphasis use *single asterisks*, never Markdown headings or tables.
@@ -45,15 +48,55 @@ export const isUnavailable = (err: unknown): boolean =>
   (err instanceof ApiError && (err.status === 429 || err.status >= 500)) ||
   (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError"));
 
+/**
+ * Asks the first model, and the next one too if it is unavailable or has not
+ * answered after `backupAfterMs`. The first answer wins and cancels the rest.
+ */
+export function firstAvailable<T>(
+  models: string[],
+  ask: (model: string, signal: AbortSignal) => Promise<T>,
+  backupAfterMs: number
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const cancel = new AbortController();
+    let timer: NodeJS.Timeout | undefined;
+    let next = 0;
+    let running = 0;
+
+    const finish = (settle: () => void) => {
+      clearTimeout(timer);
+      settle();
+      cancel.abort();
+    };
+    const start = () => {
+      clearTimeout(timer);
+      const model = models[next++]!;
+      running++;
+      if (next < models.length) timer = setTimeout(start, backupAfterMs);
+      ask(model, cancel.signal).then(
+        (answer) => finish(() => resolve(answer)),
+        (err) => {
+          running--;
+          if (cancel.signal.aborted) return;
+          if (!isUnavailable(err)) finish(() => reject(err));
+          else if (next < models.length) start();
+          else if (running === 0) finish(() => reject(err));
+        }
+      );
+    };
+    start();
+  });
+}
+
 export class GeminiAssistant implements Assistant {
   private readonly ai: GoogleGenAI;
 
   constructor(
     apiKey: string,
-    /** Tried in order: the next one is used when a model is overloaded or out of quota. */
+    /** The first is preferred; the others step in when it is slow or unavailable. */
     private readonly models: string[],
     private readonly knowledge: { get(): Promise<Knowledge> },
-    private readonly timeoutMs = TIMEOUT_MS
+    private readonly backupAfterMs = BACKUP_AFTER_MS
   ) {
     this.ai = new GoogleGenAI({ apiKey });
   }
@@ -65,7 +108,7 @@ export class GeminiAssistant implements Assistant {
       inlineData: { mimeType: "application/pdf", data },
     }));
 
-    const ask = (model: string) => this.ai.models.generateContent({
+    const ask = (model: string, signal: AbortSignal) => this.ai.models.generateContent({
       model,
       contents: [
         ...history.map((t) => ({ role: t.role, parts: [{ text: t.text }] })),
@@ -76,18 +119,15 @@ export class GeminiAssistant implements Assistant {
         responseMimeType: "application/json",
         responseJsonSchema: z.toJSONSchema(replySchema),
         temperature: 0.3,
-        abortSignal: AbortSignal.timeout(this.timeoutMs),
+        abortSignal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
         httpOptions: { retryOptions: { attempts: 2 } },
       },
     });
 
-    for (const [i, model] of this.models.entries()) {
-      try {
-        return parseReply((await ask(model)).text);
-      } catch (err) {
-        if (i === this.models.length - 1 || !isUnavailable(err)) throw err;
-      }
-    }
-    throw new Error("No Gemini model configured");
+    return firstAvailable(
+      this.models,
+      async (model, signal) => parseReply((await ask(model, signal)).text),
+      this.backupAfterMs
+    );
   }
 }

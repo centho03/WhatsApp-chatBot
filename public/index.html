@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WhatsApp support bot in English and Kinyarwanda</title>
+  <meta name="description" content="Try a customer support bot that answers in English and Kinyarwanda from a company's own documents, and calls a person when it doesn't know.">
+  <meta name="theme-color" content="#171514">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="band" aria-hidden="true"></div>
+  <main>
+    <header>
+      <h1>A support bot that speaks Kinyarwanda and knows when to call a person</h1>
+      <p>It answers customers of Kivu Ridge Advisory, a made-up mining consultancy in Kigali. It was built for WhatsApp, and this page runs the same conversation code.</p>
+    </header>
+
+    <section class="chat" aria-label="Chat with the bot">
+      <div class="chat-top">
+        <strong>Kivu Ridge Advisory</strong>
+        <span>Virtual assistant</span>
+      </div>
+      <div class="messages" id="messages" role="log" aria-live="polite" tabindex="0" aria-label="Conversation"></div>
+      <form id="form">
+        <label class="sr" for="input">Your message</label>
+        <input id="input" name="text" maxlength="1000" autocomplete="off" placeholder="Type a message">
+        <button type="submit" id="send">Send</button>
+      </form>
+      <p class="fine" id="left"></p>
+    </section>
+
+    <div class="side">
+      <section>
+        <h2>Try asking</h2>
+        <ul class="tries" id="tries">
+          <li><button type="button" lang="en">How much is a safety audit?</button><span>then “and how long does it take?”</span></li>
+          <li><button type="button" lang="rw">Mufungura saa ngapi?</button><span>“What time do you open?”</span></li>
+          <li><button type="button" lang="en">Do you rent out excavators?</button><span>not in its documents</span></li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>On the agent’s phone</h2>
+        <div id="alerts" aria-live="polite">
+          <p class="empty">No alerts yet. When the bot can’t answer, or a customer asks for a person, a colleague gets a message here.</p>
+        </div>
+        <p class="fine">In this demo nobody is really contacted.</p>
+      </section>
+
+      <section>
+        <h2>What the bot knows</h2>
+        <p>Every answer should come from these files. Open them to check.</p>
+        <div id="documents"></div>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <p>Your messages are sent to Google Gemini to be answered, so please don’t include personal details.</p>
+    <p id="source" hidden><a>Read the source code</a></p>
+  </footer>
+  <noscript><p class="noscript">This demo needs JavaScript.</p></noscript>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

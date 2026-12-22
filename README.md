@@ -2,6 +2,8 @@
 
 A customer support bot for WhatsApp that answers in **English and Kinyarwanda** from a company's own documents, and hands the conversation to a person when it doesn't know.
 
+![The web demo: a chat in English and Kinyarwanda beside the alert a human agent receives](docs/demo.png)
+
 The demo business, *Kivu Ridge Advisory*, is a fictional mining consultancy in Kigali.
 
 ## What it does
@@ -19,7 +21,8 @@ You need Node 22.12+ and a free [Gemini API key](https://aistudio.google.com). N
 ```bash
 npm install
 echo "GEMINI_API_KEY=your-key" > .env
-npm run chat
+npm run demo   # web page at http://localhost:3000
+npm run chat   # or in the terminal
 ```
 
 ## How it works
@@ -44,6 +47,7 @@ flowchart LR
 | `src/business.ts`, `src/copy.ts` | Company details, menu and wording |
 | `src/app.ts`, `src/webhook.ts` | HTTP routes, signature check, payload parsing |
 | `src/services/` | WhatsApp, Gemini and Redis |
+| `src/demo/`, `public/` | Public web demo |
 | `src/knowledge/` | Reading, parsing and caching documents |
 
 ## Design decisions
@@ -52,6 +56,7 @@ flowchart LR
 - **Whole documents instead of vector search.** A small business's documents fit in the model's context, which avoids retrieval misses and another service to run. The limit is about 400,000 characters; past that, retrieval would be the next step.
 - **Acknowledge first, work second.** Meta retries slow webhooks, so the server replies at once and processes afterwards. Message ids are claimed in Redis so a redelivery is never answered twice.
 - **One message at a time per customer.** Two quick messages can't overwrite each other's history.
+- **A backup model, asked early.** If the main model is overloaded, or silent for 3 seconds, a second one is asked too and the first answer wins. Slow replies cost customers more than an occasional extra request.
 - **Privacy.** Logs contain no message text and only the last four digits of phone numbers. Conversations expire after four hours.
 
 ### Known limits
@@ -73,10 +78,20 @@ WhatsApp only delivers free-form messages to people who wrote to the business in
 New customer request. Contact them at {{1}} about: {{2}}. Please reply soon.
 ```
 
+### Web demo
+
+The demo is a separate entry point in the same Docker image. It needs only `GEMINI_API_KEY`, and runs with:
+
+```bash
+node dist/demo.js
+```
+
+To protect the Gemini quota, it allows 20 AI questions per visitor and 300 in total per day; both can be changed in the environment. Visitors are told apart by IP address, so set `DEMO_PROXIES` to the number of proxies in front of the server. Counts are kept in memory and reset on restart.
+
 ## Development
 
 ```bash
-npm run dev         # server with reload
+npm run dev         # WhatsApp server with reload
 npm test            # set REDIS_TEST_URL to include real Redis
 npm run eval        # asks the live model real questions and checks the answers
 npm run typecheck
