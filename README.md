@@ -1,0 +1,85 @@
+# WhatsApp AI Support Bot
+
+A customer support bot for WhatsApp that answers in **English and Kinyarwanda** from a company's own documents, and hands the conversation to a person when it doesn't know.
+
+The demo business, *Kivu Ridge Advisory*, is a fictional mining consultancy in Kigali.
+
+## What it does
+
+- **Answers from real documents.** Put PDF, Word, Excel, Google Docs, Google Sheets, text or CSV files in a Drive folder and the bot picks up changes within about 30 minutes, with no redeploy.
+- **Follows the conversation.** "And how long does that take?" works, because recent messages are remembered.
+- **Knows when to stop.** If the documents don't cover a question, a human agent is alerted on WhatsApp with a link to the customer.
+- **Tells the truth about handoffs.** If the alert can't be sent, or WhatsApp later reports it undelivered, the customer is told and given another way to get in touch.
+- **Keeps working when AI doesn't.** Menu topics have fixed answers that don't depend on the model.
+
+## Try it in two minutes
+
+You need Node 22.12+ and a free [Gemini API key](https://aistudio.google.com). No WhatsApp account, Redis or Drive.
+
+```bash
+npm install
+echo "GEMINI_API_KEY=your-key" > .env
+npm run chat
+```
+
+## How it works
+
+```mermaid
+flowchart LR
+  C[Customer] <-->|WhatsApp| M[Meta Cloud API]
+  M -->|signed webhook| W[Verify and parse]
+  W --> Q[Per-customer queue]
+  Q --> B[Bot]
+  B <--> R[(Redis)]
+  B <--> G[Gemini]
+  D[Google Drive] --> K[Knowledge cache] --> G
+  B -->|handoff| A[Human agent]
+```
+
+`src/bot.ts` holds the whole conversation and depends only on small interfaces, so the same code runs behind WhatsApp, in the terminal demo and in tests.
+
+| Path | Responsibility |
+|---|---|
+| `src/bot.ts` | Conversation flow |
+| `src/business.ts`, `src/copy.ts` | Company details, menu and wording |
+| `src/app.ts`, `src/webhook.ts` | HTTP routes, signature check, payload parsing |
+| `src/services/` | WhatsApp, Gemini and Redis |
+| `src/knowledge/` | Reading, parsing and caching documents |
+
+## Design decisions
+
+- **Schema-enforced model output.** Gemini returns `{ action, language, text }` as JSON that is validated before use, so choosing a handoff never depends on matching words in a reply.
+- **Whole documents instead of vector search.** A small business's documents fit in the model's context, which avoids retrieval misses and another service to run. The limit is about 400,000 characters; past that, retrieval would be the next step.
+- **Acknowledge first, work second.** Meta retries slow webhooks, so the server replies at once and processes afterwards. Message ids are claimed in Redis so a redelivery is never answered twice.
+- **One message at a time per customer.** Two quick messages can't overwrite each other's history.
+- **Privacy.** Logs contain no message text and only the last four digits of phone numbers. Conversations expire after four hours.
+
+### Known limits
+
+- The queue is in memory. If the process crashes, messages being handled at that moment are lost, and running several instances would need a shared queue such as BullMQ.
+- Voice notes and images get a polite "text only" reply.
+
+## Deploying
+
+1. Create a Meta app with the WhatsApp product, and a Redis database.
+2. Fill in the variables from [.env.example](.env.example) on your host. Any platform that runs a Dockerfile works; `railway.toml` is included.
+3. In Meta's webhook settings, use `https://your-domain/webhook` with your verify token, and subscribe to `messages`.
+4. For Drive, share the folder with your service account's email as Viewer.
+5. Create the agent alert template below and set `AGENT_TEMPLATE_NAME`.
+
+WhatsApp only delivers free-form messages to people who wrote to the business in the last 24 hours. The agent usually hasn't, so alerts need an approved **utility** template with two body variables:
+
+```
+New customer request. Contact them at {{1}} about: {{2}}. Please reply soon.
+```
+
+## Development
+
+```bash
+npm run dev         # server with reload
+npm test            # set REDIS_TEST_URL to include real Redis
+npm run typecheck
+npm run build
+```
+
+To adapt the bot to another business, edit `src/business.ts` and replace the files in `knowledge/`.

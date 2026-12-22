@@ -1,39 +1,48 @@
 {
   "name": "whats-chatbot",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Bilingual (English/Kinyarwanda) WhatsApp customer support bot with an AI knowledge base and human handoff",
   "scripts": {
-    "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
-    "build": "tsc",
-    "start": "node dist/index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
+    "chat": "tsx --env-file-if-exists=.env scripts/chat.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --packages=external --sourcemap --outdir=dist",
+    "start": "node --enable-source-maps dist/index.js",
+    "typecheck": "tsc",
+    "test": "vitest run"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/centho03/WhatsApp-chatBot.git"
   },
-  "keywords": [],
-  "author": "",
   "license": "ISC",
   "bugs": {
     "url": "https://github.com/centho03/WhatsApp-chatBot/issues"
   },
   "homepage": "https://github.com/centho03/WhatsApp-chatBot#readme",
   "dependencies": {
-    "@google/generative-ai": "^0.24.1",
-    "axios": "^1.13.6",
-    "dotenv": "^17.3.1",
-    "express": "^5.2.1",
-    "googleapis": "^171.4.0",
-    "ioredis": "^5.10.0",
-    "mammoth": "^1.12.0",
-    "xlsx": "^0.18.5"
+    "@google/genai": "^3.12.0",
+    "@googleapis/drive": "^28.0.0",
+    "express": "^5.3.0",
+    "ioredis": "^6.2.0",
+    "mammoth": "^1.13.1",
+    "pino": "^10.4.0",
+    "read-excel-file": "^9.3.32",
+    "unpdf": "^3.1.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
-    "@types/node": "^25.5.0",
-    "ts-node-dev": "^2.0.0",
-    "typescript": "^5.9.3"
+    "@types/node": "^22.20.8",
+    "@types/supertest": "^7.2.1",
+    "esbuild": "^0.28.2",
+    "supertest": "^7.3.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
   }
 }
