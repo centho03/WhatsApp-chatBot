@@ -18,6 +18,8 @@ export const business = {
   name: "Kivu Ridge Advisory",
   description: "a mining consultancy based in Kigali, Rwanda",
   fallbackContact: "hello@kivuridge.example",
+  /** Preferred Kinyarwanda for terms the model tends to translate badly. */
+  kinyarwandaTerms: { "site visit": "gusura aho mukorera" },
 };
 
 export const menu: MenuItem[] = [
@@ -45,7 +47,7 @@ export const menu: MenuItem[] = [
     description: "Where to find us / Aho tuherereye",
     answer: {
       en: "📍 *Our location*\n\nOur office is in Kigali, Rwanda. We also visit sites across the country and the region.",
-      rw: "📍 *Aho tuherereye*\n\nIbiro byacu biri i Kigali, mu Rwanda. Dusura n'ahakorerwa imirimo hirya no hino mu gihugu no mu karere.",
+      rw: "📍 *Aho tuherereye*\n\nIbiro byacu biri i Kigali, mu Rwanda. Dushobora no gusura aho mukorera, hirya no hino mu gihugu no mu karere.",
     },
   },
   {

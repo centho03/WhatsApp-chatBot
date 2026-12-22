@@ -118,6 +118,7 @@ async function run({ name, steps }: (typeof conversations)[number]) {
       alerts !== (step.action === "answer" ? 0 : 1) && `${alerts} agent alerts`,
       step.language && language !== step.language && `expected ${step.language}, got ${language}`,
       ...(step.has ?? []).map((p) => !p.test(text) && `missing ${p}`),
+      language === "rw" && /\bsite(si)?\b/i.test(text) && "uses an English word for site visit",
       ...(step.not ?? []).map((p) => p.test(text) && `should not contain ${p}`),
     ].filter(Boolean);
     failed ||= problems.length > 0;
